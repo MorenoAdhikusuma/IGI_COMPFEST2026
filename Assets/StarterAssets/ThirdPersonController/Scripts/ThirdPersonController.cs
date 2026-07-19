@@ -100,6 +100,7 @@ namespace StarterAssets
         private int _animIDJump;
         private int _animIDFreeFall;
         private int _animIDMotionSpeed;
+        private int _animIDPunch;
 
 #if ENABLE_INPUT_SYSTEM 
         private PlayerInput _playerInput;
@@ -162,6 +163,17 @@ namespace StarterAssets
             JumpAndGravity();
             GroundedCheck();
             Move();
+            #if ENABLE_INPUT_SYSTEM
+        if (Mouse.current != null && Mouse.current.leftButton.wasPressedThisFrame)
+        {
+            _animator.SetTrigger(_animIDPunch);
+        }
+        #else
+        if (Input.GetMouseButtonDown(0))
+        {
+        _animator.SetTrigger(_animIDPunch);
+        }
+        #endif
         }
 
         private void LateUpdate()
@@ -176,6 +188,7 @@ namespace StarterAssets
             _animIDJump = Animator.StringToHash("Jump");
             _animIDFreeFall = Animator.StringToHash("FreeFall");
             _animIDMotionSpeed = Animator.StringToHash("MotionSpeed");
+            _animIDPunch = Animator.StringToHash("Punch");
         }
 
         private void GroundedCheck()
