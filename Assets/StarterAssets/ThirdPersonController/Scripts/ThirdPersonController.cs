@@ -89,6 +89,10 @@ namespace StarterAssets
         private float _rotationVelocity;
         private float _verticalVelocity;
         private float _terminalVelocity = 53.0f;
+        // combo attack
+        private int _comboIndex = 0;
+        private float _lastAttackTime;
+        public float ComboResetTime = 1f;
 
         // timeout deltatime
         private float _jumpTimeoutDelta;
@@ -164,15 +168,30 @@ namespace StarterAssets
             GroundedCheck();
             Move();
             #if ENABLE_INPUT_SYSTEM
-        if (Mouse.current != null && Mouse.current.leftButton.wasPressedThisFrame)
-        {
-            _animator.SetTrigger(_animIDPunch);
-        }
-        #else
-        if (Input.GetMouseButtonDown(0))
-        {
-        _animator.SetTrigger(_animIDPunch);
-        }
+        if (Mouse.current.leftButton.wasPressedThisFrame)
+{
+    // Reset combo if player waited too long
+    if (Time.time - _lastAttackTime > ComboResetTime)
+        _comboIndex = 0;
+
+    switch (_comboIndex)
+    {
+        case 0:
+            _animator.SetTrigger("Punch");
+            break;
+
+        case 1:
+            _animator.SetTrigger("Punch2");
+            break;
+
+        case 2:
+            _animator.SetTrigger("Punch3");
+            break;
+    }
+
+    _comboIndex = (_comboIndex + 1) % 3;
+    _lastAttackTime = Time.time;
+}
         #endif
         }
 
