@@ -89,6 +89,13 @@ namespace StarterAssets
         private float _rotationVelocity;
         private float _verticalVelocity;
         private float _terminalVelocity = 53.0f;
+        // roll movement
+        public float RollSpeed = 8f;
+        public float RollDuration = 0.5f;
+
+        private bool _isRolling;
+        private float _rollTimer;
+        private Vector3 _rollDirection;
         // combo attack
         private int _comboIndex = 0;
         private float _lastAttackTime;
@@ -105,6 +112,9 @@ namespace StarterAssets
         private int _animIDFreeFall;
         private int _animIDMotionSpeed;
         private int _animIDPunch;
+        private int _animIDPunch2;
+        private int _animIDPunch3;
+        private int _animIDRoll;
 
 #if ENABLE_INPUT_SYSTEM 
         private PlayerInput _playerInput;
@@ -193,6 +203,17 @@ namespace StarterAssets
     _lastAttackTime = Time.time;
 }
         #endif
+
+        if (Keyboard.current.leftCtrlKey.wasPressedThisFrame && !_isRolling && Grounded)
+{
+    _animator.SetTrigger(_animIDRoll);
+
+    _isRolling = true;
+    _rollTimer = RollDuration;
+
+    _rollDirection = transform.forward;
+}
+
         }
 
         private void LateUpdate()
@@ -208,6 +229,9 @@ namespace StarterAssets
             _animIDFreeFall = Animator.StringToHash("FreeFall");
             _animIDMotionSpeed = Animator.StringToHash("MotionSpeed");
             _animIDPunch = Animator.StringToHash("Punch");
+            _animIDPunch2 = Animator.StringToHash("Punch2");
+            _animIDPunch3 = Animator.StringToHash("Punch3");
+            _animIDRoll = Animator.StringToHash("Roll");
         }
 
         private void GroundedCheck()
@@ -248,6 +272,17 @@ namespace StarterAssets
 
         private void Move()
         {
+            if (_isRolling)
+        {
+             _controller.Move(_rollDirection * RollSpeed * Time.deltaTime);
+
+             _rollTimer -= Time.deltaTime;
+
+             if (_rollTimer <= 0f)
+                _isRolling = false;
+
+           return;
+        }
             // set target speed based on move speed, sprint speed and if sprint is pressed
             float targetSpeed = _input.sprint ? SprintSpeed : MoveSpeed;
 
