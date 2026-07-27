@@ -23,6 +23,8 @@ public class InputManager : MonoBehaviour
     public bool dodge_input;
     public bool shift_input;
     public bool jump_input;
+    public bool attack_input;
+    public bool defend_input;
     private void Awake()
     {
         animatorManager = GetComponent<AnimatorManager>();
@@ -41,6 +43,9 @@ public class InputManager : MonoBehaviour
             playerControls.PlayerActions.Shift.canceled += i => shift_input = false;
             playerControls.PlayerActions.Dodge.performed += i => dodge_input = true;
             playerControls.PlayerActions.Jump.performed += i => jump_input = true;
+            playerControls.PlayerActions.Attack.performed += i => attack_input = true;
+            playerControls.PlayerActions.Defend.performed += i => defend_input = true;
+            playerControls.PlayerActions.Defend.canceled += i => defend_input = false;
         }
 
         playerControls.Enable();
@@ -57,6 +62,7 @@ public class InputManager : MonoBehaviour
         HandleSprintingInput();
         HanldeJumpInput();
         HandleDodgeInput();
+        HandleAttackInput();
     }
     private void HandleMovementInput()
     {
@@ -101,5 +107,13 @@ public class InputManager : MonoBehaviour
         }
     }
 
+    private void HandleAttackInput()
+    {
+        if (attack_input)
+        {
+            attack_input = false;
+            playerLocomotion.HandleAttack();
+        }
+    }
 
 }

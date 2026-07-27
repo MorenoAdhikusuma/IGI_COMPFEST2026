@@ -1,3 +1,4 @@
+using System.Collections.Generic;
 using UnityEngine;
 
 public class PlayerLocomotion : MonoBehaviour
@@ -29,11 +30,42 @@ public class PlayerLocomotion : MonoBehaviour
     public float rotationSpeed = 15;
 
     [Header("Dodge")]
+    public bool isInvulnerable;
+    public float invulnerabilityDuration = 0.5f;
+    public float jumpDiveStartTime = 0.3f;
+    private float invulnerabilityTimer;
     private Vector3 rollDirection;
 
     [Header("Jump Speeds")]
     public float jumpHeight = 2;
     public float gravityIntensity = -15;
+
+    [Header("Attack")]
+    public int maxComboSteps = 4;
+    public float comboResetTime = 1f;
+    public float attackLockDuration = 0.5f;
+    private int comboStep;
+    private float comboResetTimer;
+    private float attackLockTimer;
+    private bool attackQueued;
+
+    [Header("Jump Attack")]
+    public float jumpAttackStartTime = 0.3f;
+    private bool hasJumpAttacked;
+
+    [Header("Combat")]
+    public Transform weaponHitPoint;
+    public float hitDetectionRadius = 0.3f;
+    public LayerMask damageableLayer;
+    public float attackDamage = 10f;
+    public float hitWindowDuration = 0.3f;
+    private float hitWindowTimer;
+    private List<Collider> hitTargetsThisSwing = new List<Collider>();
+
+    [Header("Combat Stance")]
+    public bool isSwordEquipped = true;
+    private enum StanceState { None, Battle, Defense }
+    private StanceState currentStance = StanceState.None;
 
     private void Awake()
     {
@@ -41,11 +73,19 @@ public class PlayerLocomotion : MonoBehaviour
         animatorManager = GetComponent<AnimatorManager>();
         inputManager = GetComponent<InputManager>();
         playerRigidBody = GetComponent<Rigidbody>();
+        playerRigidBody.interpolation = RigidbodyInterpolation.Interpolate;
+        playerRigidBody.useGravity = false;
         cameraObject = Camera.main.transform;
     }
     public void HandleAllMovement()
     {
+        HandleGravity();
         HandleFallingAndLanding();
+        HandleDodgeInvulnerability();
+        HandleComboReset();
+        HandleAttackQueue();
+        HandleAttackHitDetection();
+        HandleCombatStance();
         if (playerManager.isInteracting)
         {
             return;
@@ -106,6 +146,11 @@ public class PlayerLocomotion : MonoBehaviour
         transform.rotation = playerRotation;
     }
 
+    private void HandleGravity()
+    {
+        playerRigidBody.AddForce(Vector3.up * gravityIntensity, ForceMode.Acceleration);
+    }
+
     private void HandleFallingAndLanding()
     {
         RaycastHit hit;
@@ -127,7 +172,7 @@ public class PlayerLocomotion : MonoBehaviour
         }
         if (Physics.SphereCast(rayCastOrigin, 0.2f, -Vector3.up, out hit, maxDistance, groundLayer))
         {
-            if (!isGrounded && !playerManager.isInteracting)
+            if (!isGrounded && (!playerManager.isInteracting || hasJumpAttacked))
             {
                 animatorManager.PlayTargetAnimation("Land", true);
             }
@@ -135,6 +180,7 @@ public class PlayerLocomotion : MonoBehaviour
             targetPosition.y = rayCastHitPoint.y;
             inAirTimer = 0;
             isGrounded = true;
+            hasJumpAttacked = false;
         }
         else
         {
@@ -145,7 +191,7 @@ public class PlayerLocomotion : MonoBehaviour
         {
             if (playerManager.isInteracting || inputManager.moveAmount > 0)
             {
-                transform.position = Vector3.Lerp(transform.position, targetPosition, Time.deltaTime / 0.1f);
+                playerRigidBody.MovePosition(Vector3.Lerp(transform.position, targetPosition, Time.deltaTime / 0.1f));
             }
         }
     }
@@ -164,35 +210,194 @@ public class PlayerLocomotion : MonoBehaviour
         }
     }
 
-    // public void AttemptToPerformDodge()
-    // {
-    //     if (playerManager.isInteracting) return;
-    //     //if we are moving when attempt to dodge, we perform a role
-    //     if (inputManager.moveAmount > 0)
-    //     {
-    //         rollDirection = cameraObject.forward * inputManager.verticalInput;
-    //         rollDirection += cameraObject.right * inputManager.horizontalInput;
-
-    //         rollDirection.y = 0;
-    //         Quaternion playerRotation = Quaternion.LookRotation(rollDirection);
-    //         playerManager.transform.rotation = playerRotation;
-    //         //perform a roll animation
-
-    //         animatorManager.PlayTargetAnimation("Rolling", true);
-    //     }
-    //     // if we are stationary, we perform a backstep
-    //     else
-    //     {
-    //         // perform a backstep animation
-    //     }
-
-    // }
-
     public void HandleDodge()
     {
         if (playerManager.isInteracting) return;
+        if (!isGrounded || playerRigidBody.linearVelocity.y > 0.1f) return;
 
-        animatorManager.PlayTargetAnimation("Dodge", true);
-        // Toggle Invulnerable Bool for no HP Damage during animation
+        if (isSprinting)
+        {
+            rollDirection = cameraObject.forward * inputManager.verticalInput;
+            rollDirection = rollDirection + cameraObject.right * inputManager.horizontalInput;
+            rollDirection.y = 0;
+            rollDirection.Normalize();
+
+            if (rollDirection == Vector3.zero)
+            {
+                rollDirection = transform.forward;
+            }
+
+            transform.rotation = Quaternion.LookRotation(rollDirection);
+
+            animatorManager.PlayTargetAnimation("Dodge_JumpDive", true, true, jumpDiveStartTime);
+        }
+        else
+        {
+            Vector3 facingDirection = cameraObject.forward;
+            facingDirection.y = 0;
+            facingDirection.Normalize();
+
+            if (facingDirection == Vector3.zero)
+            {
+                facingDirection = transform.forward;
+            }
+
+            transform.rotation = Quaternion.LookRotation(facingDirection);
+
+            string dodgeAnimation;
+            if (Mathf.Abs(inputManager.verticalInput) >= Mathf.Abs(inputManager.horizontalInput))
+            {
+                dodgeAnimation = inputManager.verticalInput < 0 ? "Dodge_Backward" : "Dodge_Forward";
+            }
+            else
+            {
+                dodgeAnimation = inputManager.horizontalInput < 0 ? "Dodge_Left" : "Dodge_Right";
+            }
+
+            animatorManager.PlayTargetAnimation(dodgeAnimation, true, true);
+        }
+
+        isInvulnerable = true;
+        invulnerabilityTimer = invulnerabilityDuration;
+    }
+
+    private void HandleDodgeInvulnerability()
+    {
+        if (!isInvulnerable) return;
+
+        invulnerabilityTimer = invulnerabilityTimer - Time.deltaTime;
+        if (invulnerabilityTimer <= 0)
+        {
+            isInvulnerable = false;
+        }
+    }
+
+    public void HandleAttack()
+    {
+        if (isInvulnerable) return;
+
+        bool isAirborne = !isGrounded || playerRigidBody.linearVelocity.y > 0.1f;
+        if (isAirborne)
+        {
+            HandleJumpAttack();
+            return;
+        }
+
+        if (playerManager.isInteracting && comboStep == 0) return;
+
+        if (attackLockTimer > 0)
+        {
+            attackQueued = true;
+            return;
+        }
+
+        PerformNextAttack();
+    }
+
+    private void HandleJumpAttack()
+    {
+        if (playerManager.isInteracting || hasJumpAttacked) return;
+
+        hasJumpAttacked = true;
+        animatorManager.PlayTargetAnimation("Sword_JumpAttack", true, false, jumpAttackStartTime);
+
+        hitWindowTimer = hitWindowDuration;
+        hitTargetsThisSwing.Clear();
+    }
+
+    private void PerformNextAttack()
+    {
+        comboStep = comboStep + 1;
+        if (comboStep > maxComboSteps)
+        {
+            comboStep = 1;
+        }
+
+        animatorManager.PlayTargetAnimation("Sword_Attack" + comboStep, true, true);
+
+        comboResetTimer = comboResetTime;
+        attackLockTimer = attackLockDuration;
+        attackQueued = false;
+        hitWindowTimer = hitWindowDuration;
+        hitTargetsThisSwing.Clear();
+    }
+
+    private void HandleAttackQueue()
+    {
+        if (attackLockTimer <= 0) return;
+
+        attackLockTimer = attackLockTimer - Time.deltaTime;
+        if (attackLockTimer <= 0)
+        {
+            attackLockTimer = 0;
+            if (attackQueued)
+            {
+                PerformNextAttack();
+            }
+        }
+    }
+
+    private void HandleComboReset()
+    {
+        if (comboStep == 0) return;
+
+        comboResetTimer = comboResetTimer - Time.deltaTime;
+        if (comboResetTimer <= 0)
+        {
+            comboStep = 0;
+        }
+    }
+
+    private void HandleAttackHitDetection()
+    {
+        if (hitWindowTimer <= 0 || weaponHitPoint == null) return;
+
+        hitWindowTimer = hitWindowTimer - Time.deltaTime;
+
+        Collider[] hits = Physics.OverlapSphere(weaponHitPoint.position, hitDetectionRadius, damageableLayer);
+        foreach (Collider hit in hits)
+        {
+            if (hitTargetsThisSwing.Contains(hit)) continue;
+
+            IDamageable damageable = hit.GetComponent<IDamageable>();
+            if (damageable != null)
+            {
+                damageable.TakeDamage(attackDamage, weaponHitPoint.position);
+                hitTargetsThisSwing.Add(hit);
+            }
+        }
+    }
+
+    private void HandleCombatStance()
+    {
+        if (playerManager.isInteracting)
+        {
+            currentStance = StanceState.None;
+            return;
+        }
+
+        StanceState desiredStance = StanceState.None;
+
+        if (isSwordEquipped && inputManager.moveAmount <= 0 && isGrounded)
+        {
+            desiredStance = inputManager.defend_input ? StanceState.Defense : StanceState.Battle;
+        }
+
+        if (desiredStance == currentStance) return;
+
+        currentStance = desiredStance;
+
+        switch (currentStance)
+        {
+            case StanceState.Battle:
+                animatorManager.PlayTargetAnimation("Sword_BattleStance", false);
+                break;
+            case StanceState.Defense:
+                animatorManager.PlayTargetAnimation("Sword_DefenseStance", false);
+                break;
+            case StanceState.None:
+                animatorManager.PlayTargetAnimation("New State", false);
+                break;
+        }
     }
 }

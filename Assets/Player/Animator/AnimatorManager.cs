@@ -4,6 +4,7 @@ using UnityEngine;
 public class AnimatorManager : MonoBehaviour
 {
     public Animator animator;
+    public float rootMotionAngleOffset;
     PlayerManager playerManager;
     PlayerLocomotion playerLocomotion;
     int horizontal;
@@ -18,11 +19,11 @@ public class AnimatorManager : MonoBehaviour
         vertical = Animator.StringToHash("Vertical");
     }
 
-    public void PlayTargetAnimation(string targetAnimation, bool isInteracting, bool userRootMotion = false)
+    public void PlayTargetAnimation(string targetAnimation, bool isInteracting, bool userRootMotion = false, float normalizedStartTime = 0f)
     {
         animator.SetBool("isInteracting", isInteracting);
         animator.SetBool("isUsingRootMotion", userRootMotion);
-        animator.CrossFade(targetAnimation, 0.2f);
+        animator.CrossFade(targetAnimation, 0.2f, -1, normalizedStartTime);
     }
     public void UpdateAnimatorValues(float horizontalMovement, float verticalMovement, bool isSprinting)
     {
@@ -94,8 +95,13 @@ public class AnimatorManager : MonoBehaviour
             playerLocomotion.playerRigidBody.linearDamping = 0;
             Vector3 deltaPosition = animator.deltaPosition;
             deltaPosition.y = 0;
+            deltaPosition = Quaternion.Euler(0, rootMotionAngleOffset, 0) * deltaPosition;
             Vector3 velocity = deltaPosition / Time.deltaTime;
             playerLocomotion.playerRigidBody.linearVelocity = velocity;
+
+            float deltaYaw = animator.deltaRotation.eulerAngles.y;
+            Quaternion yawOnlyDelta = Quaternion.Euler(0, deltaYaw, 0);
+            playerLocomotion.playerRigidBody.MoveRotation(playerLocomotion.playerRigidBody.rotation * yawOnlyDelta);
         }
     }
 }

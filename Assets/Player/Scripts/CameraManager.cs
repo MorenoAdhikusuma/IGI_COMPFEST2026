@@ -1,7 +1,6 @@
 
 using Unity.Cinemachine;
 using UnityEngine;
-using UnityEngine.UIElements;
 
 public class CameraManager : MonoBehaviour
 {
@@ -16,7 +15,7 @@ public class CameraManager : MonoBehaviour
     private Vector3 cameraFollowVelocity = Vector3.zero;
     private Vector3 cameraVectorPosition;
     public float cameraCollisionRadius = 2;
-    public float cameraFollowSpeed = 0.2f;
+    public float cameraFollowSpeed = 0.08f;
 
     public float cameraLookSpeed = 2;
     public float cameraPivotSpeed = 2;
@@ -33,6 +32,9 @@ public class CameraManager : MonoBehaviour
         targetTransform = FindObjectOfType<PlayerManager>().transform;
         cameraTransform = Camera.main.transform;
         defaultPosition = cameraTransform.localPosition.z;
+
+        Cursor.lockState = CursorLockMode.Locked;
+        Cursor.visible = false;
     }
     public void HandleAllCameraMovement()
     {
