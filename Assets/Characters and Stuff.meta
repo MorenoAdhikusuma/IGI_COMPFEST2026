@@ -1,6 +1,10 @@
 fileFormatVersion: 2
+<<<<<<<< HEAD:Assets/Characters and Stuff.meta
 guid: 890f57920212a4d9384d9c6b6ec48c0f
 folderAsset: yes
+========
+guid: 713ea1b84c2a9fc4d8c7f695ca916c8b
+>>>>>>>> 6ec83ce9efc6ce773d2a237ca874625593bf8511:Assets/Polytope Studio/Lowpoly_Environments/URP/PT_Nature_Free_URP_14.unitypackage.meta
 DefaultImporter:
   externalObjects: {}
   userData: 
